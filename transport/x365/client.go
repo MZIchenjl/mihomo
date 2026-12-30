@@ -18,6 +18,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/metacubex/mihomo/common/pool"
+
 	"golang.org/x/net/http2"
 )
 
@@ -247,6 +249,7 @@ func (c *streamConn) Write(p []byte) (int, error) {
 	defer c.writeMu.Unlock()
 	return writeDatagram(c.writer, p)
 }
+
 // CloseWrite ends only the client→server direction: closing the request pipe
 // makes the HTTP/2 transport see the body EOF and send END_STREAM while the
 // response body stays readable. N.Relay reaches this through common.Cast
@@ -308,7 +311,8 @@ func writeDatagram(writer io.Writer, payload []byte) (int, error) {
 	if len(payload) > 0xffff {
 		return 0, errors.New("x365: UDP payload exceeds 65535 bytes")
 	}
-	frame := make([]byte, len(payload)+2)
+	frame := pool.Get(len(payload) + 2)
+	defer pool.Put(frame)
 	binary.BigEndian.PutUint16(frame[:2], uint16(len(payload)))
 	copy(frame[2:], payload)
 	for written := 0; written < len(frame); {

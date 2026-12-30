@@ -109,6 +109,22 @@ func TestUDPReadTruncatesAndDrainsFrame(t *testing.T) {
 	}
 }
 
+func TestUDPDatagramPoolBoundaries(t *testing.T) {
+	var wire bytes.Buffer
+	for _, size := range []int{62, 0, 63, 65534, 65535, 1} {
+		payload := bytes.Repeat([]byte{byte(size)}, size)
+		n, err := writeDatagram(&wire, payload)
+		if err != nil || n != size || wire.Len() != size+2 {
+			t.Fatalf("write %d bytes: n=%d frame=%d err=%v", size, n, wire.Len(), err)
+		}
+		decoded := make([]byte, size)
+		n, err = readDatagram(&wire, decoded)
+		if err != nil || n != size || !bytes.Equal(decoded, payload) || wire.Len() != 0 {
+			t.Fatalf("read %d bytes: n=%d remaining=%d err=%v", size, n, wire.Len(), err)
+		}
+	}
+}
+
 func TestUDPWriteRejectsOversizePayload(t *testing.T) {
 	if _, err := writeDatagram(&bytes.Buffer{}, make([]byte, 65536)); err == nil {
 		t.Fatal("expected oversized datagram error")

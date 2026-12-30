@@ -187,12 +187,22 @@ func NewX365(option X365Option) (*X365, error) {
 
 type x365PacketConn struct {
 	net.Conn
-	rAddr net.Addr
+	rAddr *net.UDPAddr
 	write sync.Mutex
 }
 
+func (c *x365PacketConn) matchesDestination(addr net.Addr) bool {
+	if c.rAddr == nil || addr == nil {
+		return false
+	}
+	if dst, ok := addr.(*net.UDPAddr); ok {
+		return dst != nil && c.rAddr.Port == dst.Port && c.rAddr.Zone == dst.Zone && c.rAddr.IP.Equal(dst.IP)
+	}
+	return c.rAddr.String() == addr.String()
+}
+
 func (c *x365PacketConn) WriteTo(payload []byte, addr net.Addr) (int, error) {
-	if c.rAddr == nil || addr == nil || c.rAddr.String() != addr.String() {
+	if !c.matchesDestination(addr) {
 		return 0, ErrUDPRemoteAddrMismatch
 	}
 	c.write.Lock()
